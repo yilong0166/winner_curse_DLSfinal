@@ -38,3 +38,23 @@ With the poster due 2026-12-07, the design had to be fixed now so building and r
 - Next step: GCP server, initial harness, and the pilot on 2026-12-02; the core experiment (~5,300 rollouts, ~1 day of compute, ~$0 with GCP free credit) from 2026-12-03.
 
 **Tasks:** Added T5, T6, T7; completed none.
+
+## 2026-12-02 · Built the loop, ran the first evolution loops, and measured their true gains on held-out
+
+**What was done**
+- Set up the GCP VM with Docker and the SWE-bench images, and built the code: a mini-swe-agent-style harness (H_0), the rollout and evaluation runtime, the task pools, the proposer and the keep-if-better runner.
+- Piloted with `qwen3.8-27b` as executor: one loop of 4 generations. On held-out, H_0 scored 61% and the best version 78%; the first accepted change was a real gain, a later +3 on the selection set was mostly luck.
+- Because 27b starts too close to the ceiling, switched the executor to `qwen3-14b` and grew the selection set from 16 to 32 tasks (spec §2.2).
+- Ran a validation phase with 14b: a noise check of H_0, then 3 loops × 5 generations, with an evolution journal for each loop.
+- Evaluated H_0 and all 12 accepted versions on the 100 held-out tasks (1,300 rollouts).
+
+**Purpose**
+
+Check, before the full experiment, that (1) self-evolution produces real gains a held-out set can see and (2) the selection set is good enough to tell versions apart.
+
+**What it enables**
+- First answer to H1: all three loops improved held-out accuracy from 7% to 21–24% (+14 to +17 points, 95% CI clear of zero), and the three loops evolved the same capabilities on their own.
+- The selection score at acceptance overstates held-out by about 5 points, while re-scoring the incumbent in the next generation matches held-out; later accepted "gains" (+1 or +2 on the selection set) were zero on held-out, and one was a regression. This is the winner's curse the project set out to measure.
+- Next: a short test with more steps per rollout to find where 14b's ceiling is, then the full 10-generation loops.
+
+**Tasks:** Added none; completed T2, T7.

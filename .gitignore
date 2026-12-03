@@ -1,1 +1,5 @@
 .env
+logs/
+data/instances.jsonl
+__pycache__/
+runs/

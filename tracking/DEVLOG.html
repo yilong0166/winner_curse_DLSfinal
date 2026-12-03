@@ -106,6 +106,22 @@ details[open] > summary { border-bottom: 1px solid var(--border); margin-bottom:
 <h1>Dev Log</h1>
 <p>Append-only; do not modify past entries. Format: see <code>.claude/skills/task-tracking/SKILL.md</code>.</p>
 <details>
+<summary>2026-12-02 · Built the loop, ran the first evolution loops, and measured their true gains on held-out</summary>
+<p><strong>What was done</strong>
+- Set up the GCP VM with Docker and the SWE-bench images, and built the code: a mini-swe-agent-style harness (H_0), the rollout and evaluation runtime, the task pools, the proposer and the keep-if-better runner.
+- Piloted with <code>qwen3.8-27b</code> as executor: one loop of 4 generations. On held-out, H_0 scored 61% and the best version 78%; the first accepted change was a real gain, a later +3 on the selection set was mostly luck.
+- Because 27b starts too close to the ceiling, switched the executor to <code>qwen3-14b</code> and grew the selection set from 16 to 32 tasks (spec §2.2).
+- Ran a validation phase with 14b: a noise check of H_0, then 3 loops × 5 generations, with an evolution journal for each loop.
+- Evaluated H_0 and all 12 accepted versions on the 100 held-out tasks (1,300 rollouts).</p>
+<p><strong>Purpose</strong></p>
+<p>Check, before the full experiment, that (1) self-evolution produces real gains a held-out set can see and (2) the selection set is good enough to tell versions apart.</p>
+<p><strong>What it enables</strong>
+- First answer to H1: all three loops improved held-out accuracy from 7% to 21–24% (+14 to +17 points, 95% CI clear of zero), and the three loops evolved the same capabilities on their own.
+- The selection score at acceptance overstates held-out by about 5 points, while re-scoring the incumbent in the next generation matches held-out; later accepted "gains" (+1 or +2 on the selection set) were zero on held-out, and one was a regression. This is the winner's curse the project set out to measure.
+- Next: a short test with more steps per rollout to find where 14b's ceiling is, then the full 10-generation loops.</p>
+<p><strong>Tasks:</strong> Added none; completed T2, T7.</p>
+</details>
+<details>
 <summary>2026-12-01 · Settled the experiment design: harness evolution on SWE-bench Verified</summary>
 <p><strong>What was done</strong>
 - Tested the class LLM endpoint; it works and serves the Qwen3 models (0.6b–14b and qwen3.8-27b).

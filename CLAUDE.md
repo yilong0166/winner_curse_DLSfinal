@@ -22,6 +22,17 @@ Workflow:
 3. **A task looks finished:** ask me whether it counts as done; once confirmed, move it to "Done" and add the completion date.
 4. **Before push:** update TASKS.md → append / update today's entry in DEVLOG.md → run render_logs.py to generate the HTML → show me all changes; commit and push only after I agree.
 
+## Evolution journal
+
+For every evolution loop, keep a journal at `docs/journal/<loop_id>.md` (e.g. `docs/journal/loop_s1.md`), one entry per generation, with four parts:
+
+1. **Prediction**: written *before* the proposer's output is seen (i.e. right after the experience step, before or while the proposer runs): expected direction of the proposals and expected selection scores, with the reason (the incumbent's failure modes). If a prediction was not written in advance, say so explicitly; never back-fill a prediction after seeing results.
+2. **Incumbent on feedback tasks**: score on the 16 feedback tasks and the main failure modes (from `logs/<loop_id>.jsonl` and trajectories).
+3. **What the proposer proposed**: a table of candidates (change summary, files touched, static check / smoke result, selection score), from `runs/<loop_id>/versions/*.proposal.json` and `runs/<loop_id>/history.jsonl`.
+4. **Result and observations**: which candidate was accepted (or none) and the score comparison; whether the prediction held, what was surprising; the key code changes of the accepted version.
+
+Scores in the loop are selection-set scores (G_self), not true accuracy; label them as such. Held-out results are added after the loop. The journal feeds T8 (what capabilities the agent evolved) and the poster.
+
 ## Project background
 
 ### Big picture: AI recursive self-improvement (RSI)

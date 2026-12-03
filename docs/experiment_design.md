@@ -2,7 +2,7 @@
 
 The single source of truth for what we run. Change the design here first, then change the code.
 
-Status: draft, 2026-12-01. Items marked **TBD** are decided by the pilot.
+Status: 2026-12-01. Pilot done; settings in §2–§3 are fixed (see §2.1).
 
 ## 1. Research question
 
@@ -26,11 +26,45 @@ Hypotheses (short form; full version in the proposal):
 | Role | Model | Notes |
 |---|---|---|
 | Proposer (reflects and writes changes) | `qwen3.8-27b` | 262k context |
-| Executor (solves the tasks) | `qwen3.8-27b` (**TBD**, confirm in pilot) | `qwen3-8b` / `qwen3-14b` have ~40k context, likely too short for SWE-bench trajectories |
+| Executor (solves the tasks) | `qwen3.8-27b` | Chosen in pilot: `qwen3-14b` solved only 10% (3/30) |
 
 - Endpoint: class endpoint, OpenAI-compatible. URL and key come from env vars `CLASS_API_BASE` and `CLASS_API_KEY`; never commit the key.
-- Temperature: **TBD** in pilot (must be > 0 so run-to-run variance exists). Fixed for the whole experiment once chosen.
+- Temperature: **1.0** (fixed after pilot).
 - Reasoning effort: endpoint default (low).
+
+### 2.1 Pilot results (2026-12-01)
+
+H_0 on spare tasks (mostly Django, since those images were pulled first):
+
+| Setting | Rollouts | Success | Tasks with mixed outcomes (of 3 rollouts) | v_w | Hit step limit |
+|---|---|---|---|---|---|
+| 27b, temp 0.6, 50 steps | 96 | 73% | 3 / 28 | 0.024 | 25 / 96 |
+| 14b, temp 0.6, 50 steps | 30 | 10% | 0 / 10 | 0.000 | 1 / 30 |
+| 27b, temp 0.6, 50 steps (same 15 tasks as below) | 45 | 64% | 1 / 15 | 0.015 | 10 / 45 |
+| **27b, temp 1.0, 30 steps** (chosen) | 45 | **51%** | **5 / 15** | **0.074** | 27 / 45 |
+
+Choice rule (from the proposal's risk R1): success mid-range and measurable within-task variance. Temp 0.6 / 50 steps was too strong and nearly deterministic, so we raised temperature and cut the step limit.
+
+Caveat: with 30 steps, 60% of rollouts end at the step limit (the patch in the container at that moment is graded). Evolution may first learn budget management (e.g. wrap up before the limit). This is a real harness improvement, but keep it in mind when interpreting what the agent learned (§8.1).
+
+Throughput: ~128 rollouts/hour at 32 concurrent rollouts (~70/hour at 16). The bottleneck is the class endpoint, not the VM.
+
+### 2.2 Design change after the 4-generation test (2026-12-01)
+
+The 27b test loop (`loop_s1`, see `docs/journal/loop_s1.md`) showed: (1) with 16 selection tasks the same version scored 11, 11 and 8, so accept/reject was decided by noise; (2) 27b is near the ceiling, leaving little room to evolve; (3) the proposer ran out of output budget (fixed: 64k cap, "keep reasoning short", up to 3 retries).
+
+New setup:
+
+- **Executor: qwen3-14b**, temp 1.0, 30 steps. Pilot (20 tasks × 2, 2026-12-01): 4/40 success, 0 mixed tasks, median 8 steps, 18/40 empty patches, all self-submitted: it gives up early. Low start, clear harness-level failure mode, so more room to evolve. 40k context: a context overflow ends the rollout like the step limit (patch still graded).
+- **Selection set: 32 tasks** (the first 16 spare tasks moved into selection; feedback and held-out unchanged, so `loop_s1` held-out results stay comparable). Spare: 223.
+
+**Validation phase** before the full run — does evolution show real gains, and is 32 tasks robust enough to judge them?
+
+1. Noise check: H_0 × 32 selection tasks × 3 rollouts. Spread of the score = noise band of a single selection measurement.
+2. Short loops: 3 loops (seeds 1–3) × 5 generations.
+3. Held-out: every accepted version on the 100 held-out tasks.
+
+Pass if held-out accuracy rises along accepted versions by clearly more than the noise band, and selection and held-out rank versions the same way. Then extend the same loops to 10 generations (the runner resumes). Otherwise adjust (e.g. 48 selection tasks) before running more.
 
 ## 3. Initial harness (H_0)
 
@@ -47,7 +81,7 @@ The harness is split into modules the proposer is allowed to edit:
 | Pre-submit check | Whether and how the agent tests its patch before submitting |
 | Skill loading | How skills from the skill library are put into the context |
 
-- Step limit: **TBD** in pilot.
+- Step limit: **30** model calls per rollout (fixed after pilot). Also 120 s per command and 40 min per rollout.
 - Every harness version is a directory snapshot (code + skill library), identified by a version id.
 
 ## 4. What evolves
@@ -139,6 +173,21 @@ All versions are evaluated with identical settings and in the same time window, 
 3. Privilege audit: every accepted diff is reviewed by hand for reading tests, gold patches, or evaluation code.
 4. Logs: one JSONL row per rollout (loop id, generation, version id, task id, rollout id, success, steps, tokens), and all numbers recomputed from it.
 
+### 8.1 What capabilities did the agent evolve?
+
+Beyond how much the agent improved, we ask *what* it learned, and which of those learned changes are real. All three analyses reuse the snapshots and logs above; no extra rollouts.
+
+1. **What changed (code).** Diff each accepted version against the previous one. Classify every change (e.g. output truncation, pre-submit testing, loop detection, a new skill). Draw the lineage: H_0 → gen 2 adds X → gen 5 adds Y → ...
+2. **How behavior changed (trajectories).** Compare H_0 and the final version on held-out trajectories: mean steps, share of rollouts that run tests before submitting, command error rate, share hitting the step limit, tokens per task.
+3. **Which capabilities are real (per change).** Because every accepted version is evaluated on held-out, the difference in G_true between consecutive versions is the true contribution of that one change. Compare it with the change's believed contribution (difference in logged selection scores):
+
+| Change | Believed gain (selection set) | True gain (held-out) | Verdict |
+|---|---|---|---|
+| e.g. gen 2: truncate long output | +3/16 | +6 points | real |
+| e.g. gen 5: new Django skill | +2/16 | −1 point | luck |
+
+This table is a candidate poster figure: what the agent thinks it learned vs. what it actually learned.
+
 ## 9. Optional extensions (only if time and compute allow)
 
 In priority order:
@@ -149,8 +198,8 @@ In priority order:
 ## 10. Compute and schedule
 
 - Server: GCP VM with Docker (see `docs/gcp_setup.md`).
-- Estimated rollout time ~8 min (to be measured in the pilot).
-- Core experiment: 3 loops × (~960 + ~800) ≈ 5,300 rollouts. At 32 concurrent rollouts, ~22 hours of wall-clock.
+- Measured throughput ~100–130 rollouts/hour at 32–36 concurrent rollouts.
+- Core experiment: 3 loops × (~1,000 + ~800) ≈ 5,400 rollouts ≈ 54 hours. If the loops are far from done by 2026-12-03 noon, stop at ~8 generations and move to measurement.
 
 | Date | Milestone |
 |---|---|

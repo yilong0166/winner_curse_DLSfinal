@@ -1,0 +1,4 @@
+openai>=1.40
+docker>=7
+swebench==5.0.2
+datasets
