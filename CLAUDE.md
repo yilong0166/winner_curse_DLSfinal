@@ -56,6 +56,5 @@ As a result, the AI believes it has improved, but on a fresh set of problems it 
 1. **Measure**: how much the AI's self-perceived improvement overestimates its true improvement.
 2. **Decompose**: how much of the overestimation comes from the "lucky problem draw" versus the "lucky run."
 3. **Recommend**: with a limited evaluation budget, is it better to use more new problems or to repeat the same problems more times?
-4. **Compare**: which is more prone to self-deception — the AI modifying its own code, or only modifying its prompt?
 
 In one sentence: **give AI self-evolution a health check — find out how inflated its report card is, and how to squeeze out the inflation.**

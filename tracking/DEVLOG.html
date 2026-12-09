@@ -106,6 +106,25 @@ details[open] > summary { border-bottom: 1px solid var(--border); margin-bottom:
 <h1>Dev Log</h1>
 <p>Append-only; do not modify past entries. Format: see <code>.claude/skills/task-tracking/SKILL.md</code>.</p>
 <details>
+<summary>2026-12-07 · Finished both main-experiment seeds, measured the winner&#x27;s curse, answered H3 from data, and built the poster</summary>
+<p><strong>What was done</strong>
+- Ran the main experiment loop14t (14b executor, Inkling proposer, test feedback, DGM-style diagnosis) for two seeds of 10 generations: seed 1 on OpenRouter while the class endpoint was down, seed 2 on the class endpoint once 14b came back (proposer moved to OpenRouter from gen 3 because the class i2m was too slow). Held-out evaluation and re-runs for every accepted version; one journal per seed.
+- Switched H1 / H2 to the cumulative-win view (sum of the wins the loop recorded vs the same steps on re-runs and on held-out), because the final-vs-H_0 view depends on two single runs.
+- Rebuilt H3 from real outcomes only (re-sampling logged rollouts of both seeds); the earlier simulation was dropped.
+- Analyzed what the agent evolved (T8) from the journals and held-out logs.
+- Built the poster draft from the class template (3-column layout modelled on a reference poster from the course): workflow and measures diagrams plus the result figures.
+- Added T11 for the final paper (ACM format, 5–8 pages, due 2026-12-12).</p>
+<p><strong>Purpose</strong></p>
+<p>Turn the finished runs into the three answers the project promised (how inflated, why, and what to do about it) in a form that can be presented on 2026-12-10.</p>
+<p><strong>What it enables</strong>
+- H1: both loops improved for real (held-out 8% → 18%, 7% → 20%), but believed they gained +50 / +47 points against a true +10 / +13.
+- H2: about 90% of the overestimate is run luck; re-running the same tasks removes most of it.
+- H3: at a fixed budget the split between tasks and repeats does not matter in our data; total budget decides whether real gains are found, and strict keep-if-better still crowns a winner among near-equal versions ~80% of the time. Re-running the winner before accepting it would have caught 7 of 13 acceptances.
+- T8: the real gain came from reliable file editing, found first in both seeds; later accepted changes were mostly noise.
+- Next: author names and acknowledgements on the poster; optionally the merged harness on held-out and the i2m-executor seed before 2026-12-10.</p>
+<p><strong>Tasks:</strong> Added T11; completed none.</p>
+</details>
+<details>
 <summary>2026-12-02 · Built the loop, ran the first evolution loops, and measured their true gains on held-out</summary>
 <p><strong>What was done</strong>
 - Set up the GCP VM with Docker and the SWE-bench images, and built the code: a mini-swe-agent-style harness (H_0), the rollout and evaluation runtime, the task pools, the proposer and the keep-if-better runner.

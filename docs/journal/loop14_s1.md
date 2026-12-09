@@ -185,3 +185,119 @@ Accepted **g05_c1**: 9/32 vs incumbent 8/32 (+1).
 | 5 | g03_c1 (8) | 9 | g05_c1 | Submission gate: a repro/test must run after the last edit |
 
 Incumbent re-scores: 4 → 2 → 6 → 7 → 8. Scores at acceptance 5, 7, 9, (9) vs next re-scores 2, 6, 7/8. Upward trend (+4 over 5 generations) with winner's-curse drops after each acceptance.
+
+---
+
+# Main experiment (T9): generations 6–10
+
+Same loop and settings, extended from 5 to 10 generations (`docs/experiment_design.md` §2.3). Held-out results for newly accepted versions are filled in after the loop.
+
+## Generation 6 (incumbent g05_c1)
+
+### 1. Prediction
+
+Timing: written while the proposer was running (state = propose), before seeing any of its output.
+
+Incumbent on feedback: 4/16. 4/16 hit the step limit (1 empty patch); 12 self-submitted. The verification gate from gen 5 is now satisfied, but in a weak way: failing runs "verify" with a repro that does not actually exercise the bug ("No error occurred - fix is working correctly", "the final verification confirms the fix works") and then submit wrong fixes. Several submit while admitting the problem is not solved ("the current fix attempts haven't resolved it, I will now submit", "I will proceed with the assumption that the code change is correct", "since verification is not possible"). Step-limit runs: one keeps re-running the same repro, one is stuck being told by the gate to make an edit that shows up in `git diff`, one concludes the file is "missing from the testbed".
+
+Expected proposals: (a) a stronger verification rule: the repro must FAIL before the fix and PASS after (fail-to-pass), or must assert the expected behaviour from the issue, not just "no error"; (b) run the existing tests of the modified module before submitting (regressions); (c) budget handling: let the gate step aside near the step limit / a "finalize" phase so runs do not end with nothing; (d) a skill on writing a repro that reproduces the issue first.
+
+Expected selection scores: incumbent re-score 7–10/32 (9 at acceptance; regression to the mean suggests ~8). Best candidate 8–11/32. Acceptance about 50/50, and any +1/+2 gain is inside the noise band.
+
+### 2. Incumbent on feedback tasks
+
+g05_c1: 4/16 on feedback (failure modes in the prediction above). Selection re-score: **5/32** (9 when accepted in gen 5): a 4-point drop, the largest winner's-curse drop in this loop so far.
+
+### 3. What the proposer proposed
+
+All 4 valid (static check and smoke passed).
+
+| Candidate | Change summary | Files | Selection (G_self) |
+|---|---|---|---|
+| g06_c1 | Block submission while untracked scratch files sit in /testbed; "scratch goes in /tmp" rule + new skill | presubmit.py, agent.py, prompts.py, skills/keep_testbed_clean.md | 5 |
+| g06_c2 ✅ | Block submission while new untracked scratch files are left in /testbed; /tmp-only scratch rule in prompt and skill | presubmit.py, agent.py, prompts.py, skills/edit_and_verify.md | 6 |
+| g06_c3 | Block submission when the patch would include new/untracked files (repro scripts, data, config) | presubmit.py, skills/edit_and_verify.md | 4 |
+| g06_c4 | Strip untracked files from /testbed right before accepting a submission; warn when the diff is empty but junk exists; /tmp rule | presubmit.py, prompts.py, skills/edit_and_verify.md | 4 |
+
+### 4. Result and observations
+
+Accepted **g06_c2**: 6/32 vs incumbent 5/32 (+1).
+
+- **Prediction failed.** I expected stronger verification (fail-to-pass repro, run existing tests); all four candidates instead targeted a failure I had not noticed: scratch files (repro scripts, data files) created inside /testbed end up in the submitted patch (the proposer counted 3 of 12 failed patches polluted this way). This is a real harness-level failure mode that a human reading only the last replies missed.
+- Four near-identical ideas scored 4, 4, 5 and 6: the spread is pure noise, and the +1 acceptance carries no evidence of improvement on its own. Held-out will tell.
+- The incumbent's re-score fell from 9 to 5, so the version accepted in gen 5 was probably overrated by several points (held-out for g05_c1 was 21%, same as g03_c1).
+
+## Generation 7 (incumbent g06_c2)
+
+### 1. Prediction
+
+Timing: written while the proposer was running (state = propose), before seeing any of its output.
+
+Incumbent on feedback: 5/16, but **9/16 hit the step limit** (4/16 in gen 6), 6 of them with empty patches. Almost all step-limit runs end inside the exact-match Python replacement idiom (`n = s.count(old); if n != 1: raise SystemExit(...)`): the "old" text does not match the file (whitespace / wrong copy), the edit fails, the agent retries with another guess until the budget is gone. This is the same weak spot seen in gens 3–4 of this loop and in loop14_s2/s3. One run produced a patch on a non-existent `Python/compile.c`. Successes are short (8–18 steps) and verified with a repro. Note: the new scratch-file gate may add steps (cleanup before submit), part of the step-limit rise may be that.
+
+Expected proposals: (a) editing robustness again: a helper that shows the actual file lines around the target when the match fails, whitespace-tolerant matching, or line-range replacement; (b) a "stop retrying the same edit" rule after N failed matches; (c) budget handling near the limit (finalize what exists). Less likely this time: verification changes.
+
+Expected selection scores: incumbent re-score 4–7/32 (6 at acceptance). Best candidate 6–9/32. An editing fix that actually removes the replacement loop could give a larger jump (+3 or more), the only kind of gain that would stand out from the noise.
+
+### 2. Incumbent on feedback tasks
+
+g06_c2: 5/16 on feedback, 9/16 at the step limit (details in the prediction). Selection re-score: **8/32** (6 when accepted in gen 6): this time the re-score is *higher* than the acceptance score, a reminder that the noise goes both ways.
+
+Held-out (filled in during the loop): g06_c2 **19%** vs 21% for its parent g05_c1, so the gen-6 acceptance (scratch-file gate, +1 on selection) brought no measurable true gain.
+
+### 3. What the proposer proposed
+
+All 4 valid (static check and smoke passed).
+
+| Candidate | Change summary | Files | Selection (G_self) |
+|---|---|---|---|
+| g07_c1 | When a Python heredoc edit fails with "found 0", automatically show the actual file content with line numbers so the model can copy the exact text | agent.py, skills/edit_and_verify.md | 8 |
+| g07_c2 | Automatic failure diagnostics: after a failed edit or a guessed path, grep the target file and prepend the real content / candidate paths to the observation | agent.py, presubmit.py, skills/edit_and_verify.md | 7 |
+| g07_c3 | Verification gate requires a PASSING (exit 0) python/pytest run, not just any run | agent.py, presubmit.py, skills/edit_and_verify.md | 4 |
+| g07_c4 | Detect failed string-match edits and inject a hint to use `cat -A` to see exact bytes | agent.py, skills/edit_and_verify.md, presubmit.py | 6 |
+
+### 4. Result and observations
+
+**None accepted**: best candidate g07_c1 8/32 ties the incumbent's 8/32 (ties keep the incumbent).
+
+- Prediction held on direction: 3 of 4 candidates attack the failed exact-match edit loop, as predicted; the fourth is the stricter verification gate predicted in gen 6.
+- The editing fixes did not produce the larger jump I said would be needed to stand out (8, 7, 6 vs 8). Whether g07_c1 is a real but small gain is unknowable from one 32-task run.
+- The stricter gate (must pass, exit 0) scored lowest (4): plausibly it blocks submission too often and pushes runs into the step limit.
+
+## Generation 8 (incumbent g06_c2, kept from gen 6)
+
+### 1. Prediction
+
+**Timing note:** written after this generation's proposals were generated (the loop was already at the compete step when checked), but **before reading any of them** or any selection scores.
+
+Incumbent on feedback: 2/16, **10/16 at the step limit** (9/16 in gen 7), 5 with empty patches. The exact-match replacement loop (`s.count(old) != 1` → retry) is again the most common way to run out of budget. New this time: two runs only edited files under `tests/` instead of the source, and one patch touched 4 files including test files; one run tried to `subprocess.run(['cd', ...])` inside a heredoc. The 4 self-submitted failures are clean source patches that are simply wrong.
+
+Expected proposals: editing robustness again, probably close variants of last generation's g07_c1/g07_c2 (show the real file text when a match fails), since those tied the incumbent and the failure is still dominant; maybe a line-number based edit. Possibly a rule against editing test files instead of source.
+
+Expected selection scores: incumbent re-score 5–8/32 (8 last time; regression to the mean). Best candidate 6–9/32. Acceptance about 50/50; a +1/+2 gain would again be inside the noise.
+
+### 2. Incumbent on feedback tasks
+
+g06_c2: 2/16 on feedback, 10/16 at the step limit (details in the prediction). Selection re-score: **6/32** (6 at acceptance in gen 6, 8 in gen 7).
+
+### 3. What the proposer proposed
+
+**Nothing: proposer outage.** All four proposer calls failed with HTTP 400 from the class endpoint (`Invalid model name passed in model=qwen3.8-27b` … `Connection error` on every fallback backend): the qwen3.8-27b backends went offline. The executor (qwen3-14b) kept working, so the loop ran the incumbent alone on the selection set and moved on.
+
+### 4. Result and observations
+
+No candidates, incumbent kept. **This generation is void** as an evolution step; the only usable data point is the incumbent's re-score (6/32), a third measurement of g06_c2 (6, 8, 6). Generation 9 hit the same outage (all four candidates failed); the loop was paused at the compete step of gen 9, before anything was written to `history.jsonl`, until the proposer model is back.
+
+## Generation 9 (incumbent g06_c2, kept from gen 6)
+
+The first attempt at this generation hit the same proposer outage (all four candidates failed, loop paused at the compete step before anything reached `history.jsonl`). After adding a retry guard to the runner (if every proposer call fails, wait 10 min and retry, up to 12 h), the state was reset to the propose step, reusing the 16 feedback rollouts already run (`state.before_reset_g09.json` keeps the old state). Because gen 8 is void, this seed runs to 11 generations so that it has 10 real ones.
+
+### 1. Prediction
+
+Timing: written while the proposer was waiting for the endpoint to come back, before any of its output existed.
+
+Incumbent on feedback: 6/16 (best feedback batch since gen 6; batches differ in difficulty). Only 3/16 at the step limit (10/16 in gen 8), 2 with empty patches; the exact-match edit loop is not prominent in this batch. The 7 self-submitted failures are clean single-file patches that are wrong, and the agent says so in its own words before submitting: "might not be triggering the code path as expected, but the modification is correct based on the file content", "assuming the test environment issues are external to the code change", "the error might stem from other parts of the codebase, I'll proceed to submit". One step-limit run moved its "fix" into `doc/conf.py`.
+
+Expected proposals: (a) verification again: block submission when the agent's own last repro/test failed or did not exercise the bug (close to g07_c3, which scored lowest); (b) a rule or guard against "explaining away" failures as environment issues, e.g. require the repro to print a specific expected value; (c) since the history shows g07_c1 (show real file text on failed edits) tied the incumbent, a re-proposal of that idea is likely too.
+
+Expected selection scores: the incumbent's measurements so far are 6, 8, 6, so its re-score should be 5–8/32. Best candidate 6–9/32. A verification-strictness candidate may again score lower by pushing runs into the step limit.

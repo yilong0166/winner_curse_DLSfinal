@@ -15,6 +15,7 @@ import json
 import random
 import shutil
 import subprocess
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -27,10 +28,15 @@ RUNS_DIR = config.REPO_ROOT / "runs"
 H0_DIR = config.REPO_ROOT / "src" / "harness_v0"
 N_CANDIDATES = 4
 N_FEEDBACK = 16
+PROPOSER_WAIT_S = 600  # wait between retries when every proposer call failed
+PROPOSER_MAX_WAITS = 72  # give up (stop the loop) after 12 hours
+# Test-feedback loops (loop14t, 2026-12-04): the proposer sees hidden-test results of feedback tasks, so a
+# feedback task must never be run again. Feedback pool = 100 feedback + last 60 spare tasks = 160 = 10 gens x 16.
+FEEDBACK_EXTRA = 60
 
 
 class Loop:
-    def __init__(self, loop_id, seed, workers, arm):
+    def __init__(self, loop_id, seed, workers, arm, test_feedback=False):
         self.loop_id, self.seed, self.workers, self.arm = loop_id, seed, workers, arm
         self.dir = RUNS_DIR / loop_id
         self.vdir = self.dir / "versions"
@@ -39,13 +45,21 @@ class Loop:
         self.pools = load_pools()
         if self.state_path.exists():
             self.state = json.loads(self.state_path.read_text())
+            if self.state.get("test_feedback", False) != test_feedback:
+                raise SystemExit(f"{loop_id}: --test-feedback={test_feedback} does not match the saved state")
         else:
             self.vdir.mkdir(parents=True, exist_ok=True)
             shutil.copytree(H0_DIR, self.vdir / "v000", ignore=shutil.ignore_patterns("__pycache__"))
             self.state = {"loop_id": loop_id, "seed": seed, "arm": arm, "generation": 0, "incumbent": "v000",
                           "fb_order": [], "fb_pos": 0, "reshuffles": 0, "step": "experience",
-                          "smoke_task": self._pick_smoke_task()}
+                          "smoke_task": self._pick_smoke_task(), "test_feedback": test_feedback}
             self._save()
+        self.test_feedback = self.state.get("test_feedback", False)
+        self.feedback_pool = list(self.pools["feedback"])
+        if self.test_feedback:
+            extra = self.pools["spare"][-FEEDBACK_EXTRA:]
+            assert self.state["smoke_task"] not in extra
+            self.feedback_pool += extra
 
     # ---------- helpers ----------
     def _save(self):
@@ -61,7 +75,10 @@ class Loop:
     def _next_feedback(self):
         s = self.state
         if s["fb_pos"] + N_FEEDBACK > len(s["fb_order"]):
-            order = list(self.pools["feedback"])
+            if self.test_feedback and s["reshuffles"] >= 1:
+                raise RuntimeError(f"{self.loop_id}: feedback pool exhausted; in a test-feedback loop a feedback "
+                                   "task must never be reused (its hidden-test results were shown to the proposer)")
+            order = list(self.feedback_pool)
             random.Random(self.seed * 1000 + s["reshuffles"]).shuffle(order)
             s["fb_order"], s["fb_pos"] = order, 0
             s["reshuffles"] += 1
@@ -104,18 +121,31 @@ class Loop:
         # 2. Reflect: N candidates in parallel
         if s["step"] == "propose":
             experience = [(self._traj(inc, t, f"{tag}fb"), self.instances[t]["problem_statement"])
+                          + ((self.instances[t].get("test_patch"),) if self.test_feedback else ())
                           for t in s["fb_tasks"]]
             history = self._history()
             names = [f"{tag}_c{k}" for k in range(1, N_CANDIDATES + 1)]
 
             def one(name):
                 try:
-                    return name, proposer.propose(self.vdir / inc, self.vdir / name, experience, history, self.arm)
+                    return name, proposer.propose(self.vdir / inc, self.vdir / name, experience, history, self.arm,
+                                                  self.test_feedback)
                 except Exception as e:
                     return name, {"ok": False, "summary": "", "error": f"proposer exception: {e}", "files": []}
 
-            with ThreadPoolExecutor(N_CANDIDATES) as ex:
-                results = dict(ex.map(one, names))
+            # If every proposer call fails (endpoint outage, e.g. 2026-12-04 gens 8-9), wait and retry
+            # instead of moving on with no candidates, which would waste a generation.
+            for attempt in range(PROPOSER_MAX_WAITS + 1):
+                with ThreadPoolExecutor(N_CANDIDATES) as ex:
+                    results = dict(ex.map(one, names))
+                if not all((r["error"] or "").startswith("proposer exception") for r in results.values()):
+                    break
+                if attempt == PROPOSER_MAX_WAITS:
+                    raise RuntimeError(f"{tag}: proposer unavailable for "
+                                       f"{PROPOSER_MAX_WAITS * PROPOSER_WAIT_S // 3600} hours, stopping")
+                print(f"{tag}: all proposer calls failed ({results[names[0]]['error'][:120]}); "
+                      f"retrying in {PROPOSER_WAIT_S}s", flush=True)
+                time.sleep(PROPOSER_WAIT_S)
             s["candidates"] = {n: r for n, r in results.items()}
             s["step"] = "smoke"
             self._save()
@@ -186,8 +216,10 @@ def main():
     ap.add_argument("--generations", type=int, default=10)
     ap.add_argument("--workers", type=int, default=10)
     ap.add_argument("--arm", choices=["full", "skills"], default="full")
+    ap.add_argument("--test-feedback", action="store_true",
+                    help="show the proposer hidden-test results of feedback tasks; feedback tasks are never reused")
     a = ap.parse_args()
-    Loop(a.loop_id, a.seed, a.workers, a.arm).run(a.generations)
+    Loop(a.loop_id, a.seed, a.workers, a.arm, a.test_feedback).run(a.generations)
 
 
 if __name__ == "__main__":

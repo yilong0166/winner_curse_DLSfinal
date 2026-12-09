@@ -13,15 +13,23 @@ class StepLimitExceeded(Exception):
     pass
 
 
+class EndpointUnavailable(RuntimeError):
+    """The model API itself failed (not the agent). Rollouts that hit this are not logged as task results."""
+
+
 class LLM:
-    def __init__(self, model=None, max_calls=None, temperature=None, max_tokens=None):
-        self._client = OpenAI(base_url=config.API_BASE, api_key=config.API_KEY, timeout=600)
+    def __init__(self, model=None, max_calls=None, temperature=None, max_tokens=None, timeout=600,
+                 base_url=None, api_key=None):
+        self._client = OpenAI(base_url=base_url or config.API_BASE, api_key=api_key or config.API_KEY, timeout=timeout)
         self._model = model or config.EXECUTOR_MODEL
         self._temperature = config.TEMPERATURE if temperature is None else temperature
         self.max_tokens = max_tokens or config.MAX_TOKENS_PER_CALL
         self.max_calls = max_calls if max_calls is not None else config.MAX_STEPS
         self.calls = []  # list of dicts: messages, reply, tokens, latency
         self.deadline = None  # unix time; set by the runtime to enforce the rollout wall-clock cap
+        # Set when a call fails because the API is unavailable. Checked by the runtime after solve(), so a
+        # harness that catches exceptions cannot hide an outage and turn it into a fake task failure.
+        self.endpoint_failed = False
 
     @property
     def n_calls(self):
@@ -57,7 +65,11 @@ class LLM:
                 last_err = e
                 time.sleep(min(60, 2 ** attempt * 2))
         else:
-            raise RuntimeError(f"LLM call failed after retries: {last_err}")
+            self.endpoint_failed = True
+            raise EndpointUnavailable(f"LLM call failed after retries: {last_err}")
+        if not resp.choices:  # some gateways return 200 with an error body and no choices
+            self.endpoint_failed = True
+            raise EndpointUnavailable(f"LLM call returned no choices: {str(resp)[:300]}")
         reply = resp.choices[0].message.content or ""
         usage = resp.usage
         details = getattr(usage, "completion_tokens_details", None)
@@ -68,6 +80,7 @@ class LLM:
             "completion_tokens": usage.completion_tokens if usage else None,
             "reasoning_tokens": getattr(details, "reasoning_tokens", None) if details else None,
             "latency_s": round(time.time() - t0, 2),
+            "provider": (getattr(resp, "model_extra", None) or {}).get("provider"),  # OpenRouter: who served it
         })
         return reply
 
