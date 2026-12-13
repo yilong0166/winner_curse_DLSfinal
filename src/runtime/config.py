@@ -29,7 +29,7 @@ if USE_OPENROUTER:
     API_KEY = os.environ.get("OPENROUTER_API", "")
     _EXECUTOR_DEFAULT, _PROPOSER_DEFAULT = "qwen/qwen3-14b", "thinkingmachines/inkling"
 else:
-    API_BASE = os.environ.get("CLASS_API_BASE", "http://209.182.219.81:4010/v1")
+    API_BASE = os.environ.get("CLASS_API_BASE", "http://class-endpoint-not-set.invalid/v1")  # set CLASS_API_BASE in .env
     API_KEY = os.environ.get("CLASS_API_KEY", "")
     _EXECUTOR_DEFAULT, _PROPOSER_DEFAULT = "qwen3-14b", "i2m"
 

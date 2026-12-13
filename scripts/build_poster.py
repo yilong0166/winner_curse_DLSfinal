@@ -38,7 +38,7 @@ hdr.line.fill.background()
 paras = hdr.text_frame.paragraphs
 texts = ["How Much of an AI's Self-Improvement Is Luck?",
          "Measuring the winner's curse in a self-evolving coding agent",
-         "[Author names]  ·  Department of Computer Science, University of Chicago"]
+         "Yilong Lin, Haixiao Luo, Yixiang Huang  ·  Department of Computer Science, University of Chicago"]
 for para, t, size, col in zip(paras, texts, [54, 32, 26], [WHITE, RGBColor(0xF3, 0xD6, 0xDA), WHITE]):
     para.runs[0].text = t
     for r in para.runs[1:]:
@@ -69,6 +69,8 @@ def text(x, y, h, paras, size=BODY, w=W, inset=0.0):
         if isinstance(runs, str):
             runs = [(runs, False)]
         for item in runs:
+            if item == "BR":
+                para._p.add_br(); continue
             t, bold = item[0], item[1]
             col = item[2] if len(item) > 2 else INK
             r = para.add_run(); r.text = t
@@ -112,48 +114,61 @@ text(x, y, 3.0, [
 text(x, 7.55, 0.4, [("p", [("Example: one version, the same 32 SWE-bench tasks [9], scored again and again", True, MUTED)])], size=17)
 pic("poster_repeats.png", x, 7.95)
 
-y = heading(x, 11.05, "Hypotheses")
+y = heading(x, 11.05, "What we measure")
 text(x, y, 3.1, [
-    ("n", [("Measure: ", True), ("the gain the loop believes is much larger than its true gain on unseen tasks. ", False),
-           ("Supported: ", True, M), ("4–5× in both seeds.", False)]),
-    ("n", [("Decompose: ", True), ("most of the excess is run luck rather than task luck. ", False),
-           ("Supported: ", True, M), ("~90% run luck.", False)]),
-    ("n", [("Recommend: ", True), ("with a fixed budget, more tasks beat more repeats. ", False),
-           ("Not supported: ", True, M), ("the split made no difference; the total budget and the acceptance rule did.", False)]),
+    ("p", [("Q1  Measure: ", True), ("how much larger is the gain the loop believes than its true gain on unseen tasks?", False),
+           "BR", ("→ every accepted version is overestimated, 1.1–2.7×.", True, M)]),
+    ("p", [("Q2  Decompose: ", True), ("how much of the excess is run luck, and how much task luck?", False),
+           "BR", ("→ both: about equal in the largest case", True, M), ("; the mix varies by seed.", False)]),
+    ("p", [("Q3  Recommend: ", True), ("with a fixed evaluation budget, more tasks or more repeats?", False),
+           "BR", ("→ more tasks beat repeats", True, M), (" (half the tasks are never solved); ", False),
+           ("small wins are noise.", True, M)]),
 ])
 
-y = heading(x, 14.45, "Methods")
+y = heading(x, 14.95, "Methods")
 text(x, y, 0.45, [("p", [("SWE-bench Verified [9] · executor qwen3-14b, bash only, 30 steps [8] · proposer LLM Inkling · "
                           "10 generations × 2 seeds", False, MUTED)])], size=16)
 pic("poster_loop.png", x, y + 0.5)
 pic("poster_measures.png", x, y + 0.5 + 3.25 + 0.2)
-text(x, y + 0.5 + 3.25 + 0.2 + 1.85 + 0.15, 1.9, [
+text(x, y + 0.5 + 3.25 + 0.2 + 2.35 + 0.12, 1.5, [
     ("b", [("Held-out: ", True), ("100 tasks never shown to the loop; every accepted version and H₀ run once each.", False)]),
-    ("b", [("H3 uses real outcomes only: ", True), ("re-sample n tasks × r runs from the logged rollouts (5,000 draws per pair) "
+    ("b", [("Q3 uses real outcomes only: ", True), ("re-sample n tasks × r runs from the logged rollouts (5,000 draws per pair) "
             "and apply the loop's rule.", False)]),
-], size=18)
+], size=19)
 
 # ================= column 2
 x = COLS[1]
 y = heading(x, 3.65, "Main finding")
-panel(x, y, W, 1.85)
-text(x, y + 0.2, 1.6, [
-    ("p", [("Both loops really improved", True), (" (held-out 8% → 18% and 7% → 20%), ", False),
-           ("but believed they gained 4–5× more", True), (" (+50 / +47 points vs. +10 / +13). About ", False),
-           ("90% of the illusion is run luck", True), (": simply re-running the same tasks removes most of it.", False)]),
-], size=21, inset=0.25)
+panel(x, y, W, 3.1)
+for k, (big, lab) in enumerate([("+10 / +13", "true gain, final version (points)"),
+                                ("1.1–2.7×", "overestimate, all 13 versions"),
+                                ("2.7×", "seed 2, gen 7: believed +18.8, true +7")]):
+    tx = x + 0.25 + k * (W - 0.5) / 3
+    text(tx, y + 0.12, 0.5, [("p", [(big, True, M)])], size=30, w=(W - 0.5) / 3)
+    text(tx, y + 0.62, 0.3, [("p", [(lab, False, MUTED)])], size=15, w=(W - 0.5) / 3)
+text(x, y + 1.08, 1.6, [
+    ("p", [("Both loops really improved", True), (" (held-out 8% → 18% and 7% → 20%: ", False),
+           ("+10 / +13 points", True), ("). But ", False),
+           ("every version the loop accepted looked better than it was", True),
+           (": its score when accepted, minus H₀, is 1.1–2.7× its true gain (final versions: +21.9 vs. +10 "
+            "and +15.6 vs. +13).", False)]),
+    ("p", [("Largest case, seed 2 gen 7: believed ", False), ("+18.8", True), (", re-run +12.5, true ", False),
+           ("+7", True), (". ", False), ("Run luck (6.2) and task luck (5.5) contribute about equally.", True)]),
+], size=18, inset=0.25)
 
-y = heading(x, 6.55, "H1  Believed vs. true gain, step by step")
-pic("poster_h1.png", x, y)
-text(x, y + 5.0 + 0.05, 0.8, [
-    ("p", [("Each step adds the win the loop recorded at an acceptance (red), the same comparison re-run on the same tasks "
-            "(orange) and on 100 unseen tasks (blue).", False, MUTED)])], size=16)
+y = heading(x, 7.8, "Q1  Believed vs. true gain")
+pic("poster_h1.png", x + 0.4, y, w=W - 0.8)
+text(x, y + 4.36 + 0.08, 0.8, [
+    ("p", [("Each dot is an accepted version minus H₀ on the same measure. Believed: its score when accepted "
+            "minus H₀'s first score (32 tasks × 1 run). Believed is above held-out for all 13 versions, "
+            "1.1–2.7× the true gain.", False, MUTED)])], size=16)
 
-y = heading(x, 13.4, "H2  Where the excess comes from")
+y = heading(x, 13.95, "Q2  Where the excess comes from")
 pic("poster_h2.png", x, y)
-text(x, y + 2.7 + 0.05, 0.5, [("p", [("Believed = real gain + task luck + run luck, summed over all acceptances.", False, MUTED)])],
-     size=16)
-text(x, 17.55, 0.45, [("p", [("Every acceptance, re-checked on the same 32 tasks (tasks won, of 32)", True)])], size=19)
+text(x, y + 2.5 + 0.02, 0.5, [("p", [("Believed = real gain + task luck + run luck, for the largest overestimate of each seed. "
+                                      "Run luck = believed − re-run; task luck = re-run − held-out (also includes the "
+                                      "difficulty gap between the two task sets).", False, MUTED)])], size=16)
+text(x, 18.1, 0.45, [("p", [("Each acceptance, re-checked: does the recorded win survive? (tasks won, of 32)", True)])], size=19)
 
 seed1 = [("1", "+6", "+6"), ("5", "+2", "−1"), ("6", "+1", "−0.5"), ("7", "+3", "−1"), ("8", "+2", "+1"), ("10", "+2", "0")]
 seed2 = [("1", "+2", "+3"), ("2", "+5", "+3.5"), ("3", "+3", "−2"), ("6", "+2", "−0.5"), ("7", "+1", "0"),
@@ -162,12 +177,13 @@ rows = []
 for name, sd in [("Seed 1", seed1), ("Seed 2", seed2)]:
     rows += [(f"{name}  generation", [g for g, _, _ in sd]), ("recorded win", [w for _, w, _ in sd]),
              ("re-run", [r for _, _, r in sd])]
-tbl = s.shapes.add_table(len(rows), 8, Inches(x), Inches(18.05), Inches(W), Inches(0.34 * len(rows))).table
+RH = 0.34
+tbl = s.shapes.add_table(len(rows), 8, Inches(x), Inches(18.55), Inches(W), Inches(RH * len(rows))).table
 tbl.columns[0].width = Inches(2.8)
 for j in range(1, 8):
     tbl.columns[j].width = Inches((W - 2.8) / 7)
 for i, (lab, vals) in enumerate(rows):
-    tbl.rows[i].height = Inches(0.34)
+    tbl.rows[i].height = Inches(RH)
     cells = [lab] + vals + [""] * (7 - len(vals))
     for j, v in enumerate(cells):
         c = tbl.cell(i, j); c.text = v
@@ -188,45 +204,48 @@ for i, (lab, vals) in enumerate(rows):
                 r.font.bold = i % 3 == 0 or bad
                 r.font.color.rgb = MAROON if bad else INK
 tp = tbl._tbl.tblPr; tp.set("firstRow", "0"); tp.set("bandRow", "0")
-text(x, 18.05 + 0.34 * 6 + 0.1, 0.5, [("p", [("Shaded: the recorded win disappears on re-run (7 of 13 acceptances).",
+text(x, 18.55 + RH * 6 + 0.08, 0.7, [("p", [("Shaded: the recorded win disappears on re-run (7 of 13 acceptances). Over all "
+                                             "versions vs. H₀, run luck is ~60% of the excess in seed 1, ~12% in seed 2.",
                                              False, MUTED)])], size=16)
 
-y = heading(x, 21.0, "Limitations")
+y = heading(x, 21.75, "Limitations")
 text(x, y, 1.2, [
     ("b", "Two seeds, one executor model, one benchmark; held-out is 100 tasks × 1 run (about ±4 points)."),
     ("b", "Seed 2's proposer moved provider at generation 3 (same model)."),
+    ("b", "Q3 compares 1 vs 2 runs per task only."),
 ], size=17)
 
 # ================= column 3
 x = COLS[2]
-y = heading(x, 3.65, "H3  What an evaluation budget can buy")
+y = heading(x, 3.65, "Q3  What an evaluation budget can buy")
 pic("poster_h3.png", x, y)
 text(x, y + 4.1 + 0.1, 2.6, [
-    ("b", [("Same budget, different split: ", True), ("at 32 rollouts, 32×1, 16×2 and 8×4 give the same answers "
-            "(both seeds).", False)]),
-    ("b", [("Budget finds real gains: ", True), ("a ~10-point gain is found 90–95% of the time at 32 rollouts, "
-            "60% at 8.", False)]),
-    ("b", [("But the rule still crowns a winner: ", True), ("between versions with no clear difference, \"strictly higher\" "
-            "declares one ~80% of the time, more often as the budget grows.", False)]),
+    ("b", [("More tasks beat repeats: ", True), ("at the same budget, 1 run on n tasks picks the better version ", False),
+           ("up to 8 points more often", True, M), (" than 2 runs on n/2 (both seeds; the gap closes by 32). Half the tasks are never solved by any version, so "
+            "repeating them tells nothing.", False)]),
+    ("b", [("32 rollouts find big gains: ", True), ("a ~10-point gain is found ", False), ("90–95% of the time", True, M), (" (held-out).", False)]),
+    ("b", [("But not small ones: ", True), ("with no real difference, a recorded win is still ", False),
+           ("+6 points (2 of 32 tasks)", True, M), (" on average, the size of the loop's later wins. Fix the rule: require a margin.", False)]),
 ], size=19)
 
 y = heading(x, 11.25, "What the agent evolved")
-pic("poster_t8.png", x, y)
-text(x, y + 3.9 + 0.05, 1.2, [
-    ("p", [("The real gain came from one capability that both seeds found first: ", False), ("reliable file editing", True),
-           (" (broken patches 12–15% → 1–3%). The agent also stopped giving up early. Later accepted changes were mostly "
-            "noise.", False)]),
-], size=18)
+pic("poster_evolved.png", x, y)
+text(x, y + 4.87 + 0.05, 0.7, [
+    ("b", [("Different routes: ", True), ("seed 1 wrapped tools around the same loop; seed 2 rewrote the loop with hard "
+            "rules (look before editing, no repeated action). New bottleneck: the 30-step limit.", False)]),
+], size=16)
 
-y = heading(x, 17.35, "Conclusions")
+y = heading(x, 17.85, "Conclusions")
 text(x, y, 3.0, [
-    ("b", [("A self-improving loop's own scores overstate its progress 4–5×", True), (", even when it does improve.", False)]),
-    ("b", [("Run luck, not task luck, ", True), ("is the main source here: re-running the same tasks is a cheap check.", False)]),
-    ("b", [("Re-run the winner before accepting it", True), (" (or require a margin): it would have caught 7 of 13 "
-            "acceptances.", False)]),
+    ("b", [("Every version a self-improving loop accepts looks better than it is", True),
+           (": up to ", False), ("2.7×", True, M), (" its true gain, even when it does improve.", False)]),
+    ("b", [("Both run luck and task luck inflate it: ", True),
+           ("re-running the same tasks removes only the run-luck part.", False)]),
+    ("b", [("Check the winner on new tasks before accepting it", True), (", or require a margin: a no-difference "
+            "win is still ", False), ("~2 of 32 tasks", True, M), (" (Q3).", False)]),
 ], size=19)
 
-y = heading(x, 21.0, "References")
+y = heading(x, 21.15, "References")
 text(x, y, 2.0, [("p", [(
     "[1] Hu & Tang. The winner's curse in LLM self-improvement loops. arXiv:2610.09239, 2026. "
     "[2] Bjarnason et al. On randomness in agentic evals. arXiv:2602.07150, 2026. "

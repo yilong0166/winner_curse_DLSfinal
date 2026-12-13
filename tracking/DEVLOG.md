@@ -81,3 +81,43 @@ Turn the finished runs into the three answers the project promised (how inflated
 - Next: author names and acknowledgements on the poster; optionally the merged harness on held-out and the i2m-executor seed before 2026-12-10.
 
 **Tasks:** Added T11; completed none.
+
+## 2026-12-09 · Reframed the poster around Q1–Q3, redid Q3 from clean data, and added the code-level T8 analysis
+
+**What was done**
+- Replaced the hypotheses on the poster with three measurement questions (Q1 measure, Q2 decompose, Q3 recommend), each with its answer, because they are things we measure, not predictions.
+- Made the main finding say which measure the headline uses: +50 / +47 is the sum of recorded wins (3.6–5× the true +10 / +13); final version vs. H_0 on the selection set is +21.9 / +15.6 (1.2–2.2×).
+- Redid Q3 by re-sampling real outcomes with the loop's own acceptance runs removed, at budgets small enough not to saturate. The earlier "split does not matter" result was withdrawn.
+- Compared the harness code of H_0 and the gen-10 versions of both seeds, and added a poster panel on what the agent evolved.
+- Readability pass on the poster: a key-number row in the main finding, answers in bold, key numbers highlighted.
+
+**Purpose**
+
+Make the poster say exactly what was measured and fix a Q3 conclusion that came from a ceiling effect and biased runs, before the 2026-12-10 presentation.
+
+**What it enables**
+- Q3 now has a clear answer: at a fixed budget, more tasks beat repeats (up to ~8 points more often right at 10 rollouts, converging near 32), because half the tasks are never solved; 32 rollouts find a ~10-point gain 90–95% of the time, but a no-difference comparison still records a ~6-point win, the size of the loop's later wins.
+- T8 can explain the behavior change from the code: the submission gate's empty-patch rejection is why the agent stopped giving up early.
+- Next: present on 2026-12-10, then the paper (T11), with bootstrap intervals for the decomposition and the level view reported next to the step view.
+
+**Tasks:** Added none; completed none.
+
+## 2026-12-12 · Finished the paper and aligned it with the poster
+
+**What was done**
+- Reviewed the first paper draft, rebuilt it as a LaTeX source in the repo, and revised it: removed the withdrawn Q3 conclusion, and made the poster's measure (each accepted version vs. H_0) the only one in the text, tables and figures.
+- The paper's figures are now exported from the poster's own plotting code, so the two always match.
+- Added a paired comparison of the final versions with H_0 on held-out: +10 points (95% CI 1.9 to 18.1) and +13 points (5.3 to 20.7).
+- Wrote the author contributions and the AI use statement.
+- Prepared the repo for readers outside the team: main-experiment outcomes are now tracked in git, and the class endpoint address was removed from the current files (it remains in the git history).
+
+**Purpose**
+
+Submit a paper that says the same thing as the poster and that a reader can check from the repo.
+
+**What it enables**
+- The resampling and all paper figures can be reproduced from the repo without new model calls.
+- The main result as now reported: both loops improved for real, all 13 accepted versions looked 1.1–2.7× better than they were, and both run luck and task luck contribute. This replaces the cumulative-win view (3.6–5×, about 90% run luck) of the 2026-12-07 entry.
+- Next: make the code accessible to the course staff, fill in the link and commit in §9, and submit.
+
+**Tasks:** Added none; completed none.

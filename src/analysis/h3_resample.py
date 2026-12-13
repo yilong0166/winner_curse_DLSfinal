@@ -1,4 +1,8 @@
-"""H3 from data only: re-sample real rollout outcomes of loop14t_s1 and loop14t_s2 (no model, no simulated rollouts).
+"""SUPERSEDED 2026-12-09 for the split question by src/analysis/q3_resample.py: at 32 rollouts the real-gain pairs
+saturate (P(correct) ~1.0, so splits cannot differ), and the runs the loop used for its own acceptance decisions were
+included. Kept for the record; its numbers are still in docs/results/h3.md §1-§4.
+
+H3 from data only: re-sample real rollout outcomes of loop14t_s1 and loop14t_s2 (no model, no simulated rollouts).
 
 For a pair of versions, pretend the comparison had used only n tasks x r runs: draw n of the real tasks and, for
 each, r of the real runs of each version (without replacement), add up the successes, and record who "wins"

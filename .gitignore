@@ -1,5 +1,17 @@
 .env
-logs/
+# Raw logs stay local, except the main-experiment outcomes the paper's figures and resampling need
+logs/*
+!logs/loop14t_s1.jsonl
+!logs/loop14t_s2.jsonl
+!logs/rerun14.jsonl
+!logs/rerun14or.jsonl
+!logs/heldout14.jsonl
+!logs/heldout14or.jsonl
 data/instances.jsonl
 __pycache__/
-runs/
+runs/*
+!runs/loop14t_s1/
+!runs/loop14t_s2/
+runs/loop14t_s*/*
+!runs/loop14t_s*/history.jsonl
+.DS_Store

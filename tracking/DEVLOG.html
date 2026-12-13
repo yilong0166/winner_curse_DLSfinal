@@ -106,6 +106,38 @@ details[open] > summary { border-bottom: 1px solid var(--border); margin-bottom:
 <h1>Dev Log</h1>
 <p>Append-only; do not modify past entries. Format: see <code>.claude/skills/task-tracking/SKILL.md</code>.</p>
 <details>
+<summary>2026-12-12 · Finished the paper and aligned it with the poster</summary>
+<p><strong>What was done</strong>
+- Reviewed the first paper draft, rebuilt it as a LaTeX source in the repo, and revised it: removed the withdrawn Q3 conclusion, and made the poster's measure (each accepted version vs. H_0) the only one in the text, tables and figures.
+- The paper's figures are now exported from the poster's own plotting code, so the two always match.
+- Added a paired comparison of the final versions with H_0 on held-out: +10 points (95% CI 1.9 to 18.1) and +13 points (5.3 to 20.7).
+- Wrote the author contributions and the AI use statement.
+- Prepared the repo for readers outside the team: main-experiment outcomes are now tracked in git, and the class endpoint address was removed from the current files (it remains in the git history).</p>
+<p><strong>Purpose</strong></p>
+<p>Submit a paper that says the same thing as the poster and that a reader can check from the repo.</p>
+<p><strong>What it enables</strong>
+- The resampling and all paper figures can be reproduced from the repo without new model calls.
+- The main result as now reported: both loops improved for real, all 13 accepted versions looked 1.1–2.7× better than they were, and both run luck and task luck contribute. This replaces the cumulative-win view (3.6–5×, about 90% run luck) of the 2026-12-07 entry.
+- Next: make the code accessible to the course staff, fill in the link and commit in §9, and submit.</p>
+<p><strong>Tasks:</strong> Added none; completed none.</p>
+</details>
+<details>
+<summary>2026-12-09 · Reframed the poster around Q1–Q3, redid Q3 from clean data, and added the code-level T8 analysis</summary>
+<p><strong>What was done</strong>
+- Replaced the hypotheses on the poster with three measurement questions (Q1 measure, Q2 decompose, Q3 recommend), each with its answer, because they are things we measure, not predictions.
+- Made the main finding say which measure the headline uses: +50 / +47 is the sum of recorded wins (3.6–5× the true +10 / +13); final version vs. H_0 on the selection set is +21.9 / +15.6 (1.2–2.2×).
+- Redid Q3 by re-sampling real outcomes with the loop's own acceptance runs removed, at budgets small enough not to saturate. The earlier "split does not matter" result was withdrawn.
+- Compared the harness code of H_0 and the gen-10 versions of both seeds, and added a poster panel on what the agent evolved.
+- Readability pass on the poster: a key-number row in the main finding, answers in bold, key numbers highlighted.</p>
+<p><strong>Purpose</strong></p>
+<p>Make the poster say exactly what was measured and fix a Q3 conclusion that came from a ceiling effect and biased runs, before the 2026-12-10 presentation.</p>
+<p><strong>What it enables</strong>
+- Q3 now has a clear answer: at a fixed budget, more tasks beat repeats (up to ~8 points more often right at 10 rollouts, converging near 32), because half the tasks are never solved; 32 rollouts find a ~10-point gain 90–95% of the time, but a no-difference comparison still records a ~6-point win, the size of the loop's later wins.
+- T8 can explain the behavior change from the code: the submission gate's empty-patch rejection is why the agent stopped giving up early.
+- Next: present on 2026-12-10, then the paper (T11), with bootstrap intervals for the decomposition and the level view reported next to the step view.</p>
+<p><strong>Tasks:</strong> Added none; completed none.</p>
+</details>
+<details>
 <summary>2026-12-07 · Finished both main-experiment seeds, measured the winner&#x27;s curse, answered H3 from data, and built the poster</summary>
 <p><strong>What was done</strong>
 - Ran the main experiment loop14t (14b executor, Inkling proposer, test feedback, DGM-style diagnosis) for two seeds of 10 generations: seed 1 on OpenRouter while the class endpoint was down, seed 2 on the class endpoint once 14b came back (proposer moved to OpenRouter from gen 3 because the class i2m was too slow). Held-out evaluation and re-runs for every accepted version; one journal per seed.

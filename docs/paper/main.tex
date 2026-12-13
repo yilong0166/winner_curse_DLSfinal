@@ -1,0 +1,301 @@
+% Rebuilt from Winners_Curse_DLS.pdf on 2026-12-12 revised to match the poster (figures, Q1--Q3, level view).
+% Build: cd docs/paper && latexmk -pdf main.tex     Figures: python3 docs/paper/make_figs.py
+\documentclass[sigconf,nonacm]{acmart}
+\settopmatter{printacmref=false}
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+\newcommand{\codeurl}{https://github.com/yilong0166/winner_curse_DLSfinal}
+\newcommand{\codecommit}{\todo{commit}}
+\newcommand{\para}[1]{\par\addvspace{\medskipamount}\emph{#1}\ }
+
+\begin{document}
+\title[The Winner's Curse in Coding-Agent Harness Evolution]{Measuring the Winner's Curse in\\ Coding-Agent Harness Evolution}
+\author{Yilong Lin}
+\affiliation{\institution{University of Chicago}\city{Chicago}\state{IL}\country{USA}}
+\author{Haixiao Luo}
+\affiliation{\institution{University of Chicago}\city{Chicago}\state{IL}\country{USA}}
+\author{Yixiang Huang}
+\affiliation{\institution{University of Chicago}\city{Chicago}\state{IL}\country{USA}}
+
+\begin{abstract}
+A coding agent can improve itself by rewriting the software that controls its tools and decisions, keeping a change whenever it scores higher on a small test set. We ask how much of the progress it believes it has made is real, how much of the excess is luck in the runs and how much is luck in the tasks, and how to spend a limited evaluation budget. We run two ten-generation searches on SWE-bench Verified with a fixed Qwen3-14B executor and 32 selection tasks. The agents do improve: the final versions solve 10 and 13 more of 100 held-out tasks than the initial agent. But all 13 accepted versions look better than they are, with a believed gain 1.1 to 2.7 times the held-out gain. Both kinds of luck contribute. Running the same tasks again removes about 60\% of the excess in one search and 12\% in the other, and seven of 13 accepted changes lose their advantage. At a fixed budget, testing more tasks once identifies the better version more often than testing half as many twice. Even 32 tasks cannot separate a one- to three-task win from noise. We recommend spending the budget on distinct tasks, and checking a winner on new tasks or requiring a margin before accepting it.
+\end{abstract}
+\keywords{coding agents, winner's curse, harness evolution, SWE-bench Verified, evaluation budgets}
+\renewcommand{\shortauthors}{Lin, Luo, and Huang}
+\maketitle
+
+\section{Introduction}
+\subsection{Background}
+Consider a coding agent that resolves ten of 32 issues when it wins a comparison. In the next generation the same software resolves seven issues on the same set and loses to a candidate that resolves eight. The new candidate has just won by one issue, even though its score falls two short of the previous winning score. This sequence occurred in our first search. It illustrates a difficulty in measuring progress when a benchmark serves both as a decision rule and as evidence for improvement.
+
+The software surrounding a language model, or \emph{harness}, determines which commands the agent can issue, how it reads their output, and when it submits a patch. A model can revise that software in response to failed attempts without changing the executor's weights \cite{lin2026ahe,zhang2026dgm}. This makes it possible to search over agent designs with a hosted model. The cost shifts to evaluation. Each trial may require dozens of inference calls, a repository checkout, and a test suite. Small evaluation sets become attractive precisely when results are sensitive to a few stochastic decisions.
+
+\subsection{Problem Statement}
+A strict keep-if-better rule accepts a proposal whenever it outscores the incumbent. Even if all proposals and the incumbent have equal expected accuracy, the best of several noisy scores can exceed the incumbent's score. Conditioning on acceptance then selects positive margins. This is one form of the winner's curse \cite{hu2026winners}.
+
+Two sources of variation complicate the interpretation. A proposed tool may suit the particular repositories in the selection set. Alternatively, a model may find the right file on one attempt and miss it on the next. New tasks and repeated runs test different aspects of reliability.
+
+\subsection{Objectives and Contributions}
+We ask three questions. \textbf{Q1 (measure):} how much larger is the gain the search believes than its true gain on unseen tasks? \textbf{Q2 (decompose):} how much of the excess is \emph{run luck}, which disappears when the same tasks are attempted again, and how much is \emph{task luck}, which disappears only on new tasks? \textbf{Q3 (recommend):} with a fixed evaluation budget, is it better to test more tasks or to repeat fewer tasks?
+
+We score every accepted version under three protocols, and we recheck every accepted change against the version it replaced. We then vary the allocation of a fixed rollout budget by resampling observed outcomes. Finally, we relate the accepted changes to patch quality, execution length, and token usage. The two searches provide separate case studies of how selection behaves as a weak initial harness improves.
+
+\section{Related Work}
+\para{Search over agent designs.} ReAct interleaves reasoning with actions and environmental observations \cite{yao2023react}. For repository repair, a shell alone can support this interaction, as illustrated by mini-swe-agent \cite{sweagent2025mini}. The Darwin G\"odel Machine edits its own code and maintains an archive of agents \cite{zhang2026dgm}. Agentic Harness Engineering organizes the components and execution traces available to an agent proposing edits \cite{lin2026ahe}. We instead follow a single incumbent in each search. This gives every accepted proposal one identifiable predecessor and makes it possible to rescore the exact sequence of comparisons.
+
+\para{Selection and measurement.} Hu and Tang \cite{hu2026winners} study noisy selection when language models rewrite instructions. With 16 selection items, greedy search ends with a 13--20 point gap between selection and held-out accuracy in their experiments. Their comparison concerns final score levels. We measure the gain over the initial agent for every accepted version and split its excess into two kinds of luck. Nguyen et al. \cite{nguyen2026rsea} use a disjoint split to decide which state updates to keep. We reserve a separate set for measurement and never use its scores to accept a proposal. This choice lets us examine the decisions the original rule made.
+
+\para{Stochastic execution.} Across 60,000 trajectories on SWE-bench Verified, Bjarnason et al. \cite{bjarnason2026randomness} find that the choice of run can shift a single-attempt score by 2.2--6.0 points. Miller \cite{miller2024errorbars} explains how paired comparisons exploit the fact that different agents face the same questions. We retain this pairing both when comparing versions and when subsampling tasks. Our additional concern is selection: the observations that trigger an update have already been screened for favorable differences.
+
+\section{Methodology}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figs/poster_loop.pdf}\\[4pt]
+  \includegraphics[width=\textwidth]{figs/poster_measures.pdf}
+  \caption{Method. Top: one generation of the search. The best candidate replaces the incumbent $H_n$ only if it solves strictly more of the 32 selection issues. Bottom: the three ways we score an accepted version. Believed minus re-run estimates run luck, and re-run minus true estimates task luck.}
+  \Description{Flow diagram of one search generation, above three boxes for the believed, re-run and true gain.}
+  \label{fig:method}
+\end{figure*}
+\subsection{Approach}
+Each search starts from the same shell-based harness $H_0$. We use two baselines. The incumbent is the local control for an edit, since it shares all earlier changes with the candidate. The original harness is the control for total improvement. Within a search, versions use the same executor, task pools, test harness, and maximum number of calls. They may consume different amounts of the available budget. We measure that difference explicitly. Figure~\ref{fig:method} summarizes the search and the three ways we score its results.
+
+A \emph{rollout} is one attempt by one version on one issue. The runtime records a binary outcome from the official SWE-bench evaluator. An empty patch fails. For a nonempty patch the evaluator checks whether the target tests pass and previously passing tests remain intact. The runtime extracts the working-tree changes even when the agent reaches its call limit. Consequently, an explicit submission and a resolved issue are distinct events.
+
+\subsection{Data}
+SWE-bench pairs real GitHub issues with repository snapshots and executable tests \cite{jimenez2024swebench}. We use the human-reviewed Verified subset \cite{openai2024verified}. We restrict the test split to the two shortest estimated repair-time categories, under 15 minutes and 15 minutes to one hour. Sorting by issue identifier and shuffling with seed 35200 yields 455 distinct issues. We use the same partition in both searches.
+\begin{itemize}
+  \item \textbf{Feedback (160 issues).} The incumbent attempts 16 new issues per generation. We shuffle the order separately for each search. Once an issue supplies test feedback, it never reappears within that search.
+  \item \textbf{Selection (32 issues).} Every valid proposal and the incumbent attempt all 32 issues once per generation. The proposer receives aggregate scores in the history of past proposals.
+  \item \textbf{Held-out evaluation (100 issues).} We evaluate $H_0$ and every accepted version once per issue. The search receives neither these outcomes nor the corresponding test traces.
+\end{itemize}
+The remaining 163 issues are outside the three pools. A spare issue serves as a crash check before selection. The split separates issues, while repositories overlap. Django accounts for 12 of 32 selection issues and 55 of 100 held-out issues. SymPy accounts for six and nine, respectively. A tool that works especially well on one codebase can therefore affect the two scores differently.
+
+\subsection{Models and Algorithms}\label{sec:models}
+\para{Executor and proposer.} The executor is Qwen3-14B with temperature 1.0, at most 8,192 output tokens per call, and 30 calls per issue. In $H_0$ the model emits one shell command per step, receives the output, and can signal completion. The proposer, Inkling (course alias \texttt{i2m}), uses temperature 0.8 and a 65,536-token output cap. It sees the current harness, recent proposal summaries and scores, and feedback trajectories. For failures the prompt includes the attempted patch and, where available, test code and excerpts of failing assertions. The proposer never receives the reference fix. The executor has no access to this grading feedback while solving the task.
+
+\para{Search procedure.} Four parallel requests each propose a modification to the incumbent. Permitted changes include the prompt, action parser, observation formatting, control flow, submission checks, and reusable instructions loaded from Markdown files. The runtime controls the model budget, patch extraction, and grading. We check file paths, Python syntax, and allowed imports before a smoke test. A candidate needs to finish that test without crashing, irrespective of whether its patch solves the issue.
+
+At generation $g$, let $s_g(v)$ be the fraction of selection tasks solved by version $v$. We take the highest-scoring eligible candidate, breaking candidate ties by proposal order. It replaces the incumbent only if its score is strictly higher. Otherwise the incumbent remains. A new score is obtained for the incumbent every generation, including after a rejection. We run ten generations for each of two feedback-order seeds.
+
+\para{Measuring progress.} Index accepted versions by $j=1,\ldots,m$ and let $g_j$ be the generation in which $H_j$ replaces $H_{j-1}$. Write $a_j=s_{g_j}(H_j)$ for the accepted score and $b_j=s_{g_j}(H_{j-1})$ for the incumbent's score in that comparison. Both searches accept a change in generation one, so $b_1$ is the first score of $H_0$. For each accepted version and $H_0$, let $r_j$ be the mean score over two additional passes on the 32 selection issues and $h_j$ the score on the 100 held-out issues. Each accepted version then has three gains over $H_0$:
+\begin{equation}
+  E_j = a_j-b_1, \qquad R_j = r_j-r_0, \qquad T_j = h_j-h_0. \label{eq:gains}
+\end{equation}
+$E_j$ is the gain the search \emph{believes}, $R_j$ the \emph{re-run} gain, and $T_j$ our estimate of the \emph{true} gain. We split the excess as
+\begin{equation}
+  E_j-T_j = \underbrace{(E_j-R_j)}_{\text{run luck}} + \underbrace{(R_j-T_j)}_{\text{task luck}}. \label{eq:decomp}
+\end{equation}
+The first term is what disappears with fresh attempts at fixed task identities. The second is what disappears when moving to the held-out issues, so it also includes any difference in difficulty between the two task sets. Both terms contain finite-run error and can be negative. They describe observed score differences; estimating variance components would require additional replication. We report differences in percentage points (pp).
+
+We also recheck each decision. For every accepted change we compare the recorded win, $a_j-b_j$, with the same difference on the re-runs, $r_j-r_{j-1}$, and on the held-out issues, $h_j-h_{j-1}$.
+
+\para{Budget resampling.} We compare fixed versions using logged binary outcomes. A draw samples $n$ common issues without replacement and then $r$ attempts without replacement for each issue and version, so the budget per version is $nr$. We compare total successes, count ties separately, and average 5,000 draws per pair and setting, weighting pairs equally within each search.
+
+Attempts that decided an acceptance are biased: the winner's are selected for being high and the replaced incumbent's for being low. We therefore drop both from every accepted comparison and keep only the other incumbent rescores and the two additional passes. This leaves two attempts per selection issue for $H_0$, so we compare $n$ issues attempted once with $n/2$ issues attempted twice, for budgets of 10 to 32 rollouts. We record how often an evolved version scores strictly higher than $H_0$. We use six evolved versions per search: all six accepted versions in seed 1 and the last six in seed 2. The first seed 2 update, with an intermediate held-out score of 12\%, is excluded from these comparisons.
+
+To vary the total budget we subsample the held-out outcomes, with one attempt per issue. To measure what the rule records when there is no real gain, we split the attempts of a single version into two disjoint groups and compare them as if they were two versions. Any winner is then due to chance. This analysis varies the evaluation while keeping the observed versions fixed. It cannot recover the proposals that a different search budget would have generated.
+
+\subsection{Software and Hardware}
+A Google Cloud VM runs Docker containers for repository interaction and evaluation. The documented starting configuration is an Ubuntu 22.04 VM with 16 vCPUs, 64\,GB RAM and a 500\,GB disk. The recorded results do not establish the final VM size or the hardware behind the inference services. The pipeline defaults to 32 rollout workers and 16 concurrent held-out workers. The Python implementation uses \textsf{swebench} 5.0.2, the OpenAI-compatible client ($\geq$1.40), Docker SDK ($\geq$7), Hugging Face Datasets, and NumPy. The runtime allows 120 seconds per command, 40 minutes per attempt and 30 minutes for grading.
+
+Seed 1 uses OpenRouter for both models. Seed 2 uses the course endpoint for execution throughout. Its proposer switches from the course endpoint to OpenRouter at generation three following timeouts. We use the corresponding provider's baseline in each case. The seed 2 baseline reuses the class-endpoint held-out and rerun measurements from validation.
+
+\section{Results}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figs/poster_h1.pdf}
+  \caption{Believed, re-run and true gain of every accepted version over $H_0$. Each dot is an accepted version, and a flat segment means that the incumbent stayed in place. Arrows mark the largest ratio of believed to true gain in each seed.}
+  \Description{Two step charts of gain against generation. The believed gain lies above the held-out gain for all 13 accepted versions.}
+  \label{fig:progress}
+\end{figure*}
+\subsection{Believed and true gain (Q1)}
+\begin{table}[t]
+  \caption{Gains over $H_0$ in percentage points. Means are over the accepted versions of each seed.}
+  \label{tab:gains}
+  \small
+  \begin{tabular}{lrr}
+    \toprule
+    Measure & Seed 1 & Seed 2 \\
+    \midrule
+    Accepted versions & 6 & 7 \\
+    \midrule
+    \multicolumn{3}{l}{\emph{Final version}} \\
+    Believed gain $E_m$ & 21.9 & 15.6 \\
+    Re-run gain $R_m$ & 14.1 & 15.6 \\
+    True (held-out) gain $T_m$ & 10.0 & 13.0 \\
+    \midrule
+    \multicolumn{3}{l}{\emph{Mean over accepted versions}} \\
+    Excess $E_j-T_j$ & 8.5 & 5.7 \\
+    Run luck $E_j-R_j$ & 5.2 & 0.7 \\
+    Task luck $R_j-T_j$ & 3.3 & 5.1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+Of 40 proposal slots per search, 37 candidates reached selection in seed 1 and 25 in seed 2. Eleven of the 15 missing candidates in seed 2 had syntax errors. The other four slots were lost to two timeouts, a prohibited import and an invalid file path. Thus, the two searches differed in the number of alternatives available for selection even though they requested the same number.
+
+The main comparisons account for $32(37+25+20)=2{,}624$ rollouts, including 20 incumbent evaluations on the full selection set. Feedback contributes 320. The 13 accepted versions plus two provider-specific baselines contribute $15\times64=960$ rerun and $15\times100=1{,}500$ held-out observations. This gives 5,404 rollout outcomes across the four stages, excluding smoke tests, retries, and discarded pilot lineages. The count includes reused baseline data.
+
+Both searches improve. The held-out score rises from 8\% to 18\% in seed 1 and from 7\% to 20\% in seed 2. But every version the search accepted looked better than it was (Figure~\ref{fig:progress}). The believed gain exceeds the held-out gain for all 13 accepted versions, by a factor of 1.1 to 2.7. For the final versions the believed gains are 21.9 and 15.6~pp against true gains of 10 and 13~pp (Table~\ref{tab:gains}), ratios of 2.2 and 1.2. The largest ratio is in generation seven of seed 2, where a believed gain of 18.8~pp corresponds to a true gain of 7~pp.
+
+Most of the true gain arrives early. In seed 1, the first acceptance raises the held-out score from 8\% to 17\%. The next five win by a combined ten issues on the selection set, yet the final held-out score is 18\%. In seed 2, the first two changes raise the held-out score from 7\% to 18\%. The remaining five win by a combined eight selection issues and add two held-out resolutions.
+
+\subsection{Run luck and task luck (Q2)}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.86\textwidth]{figs/poster_h2.pdf}
+  \caption{Where the excess comes from, for the version with the largest ratio of believed to true gain in each seed (percentage points). Run luck is believed minus re-run. Task luck is re-run minus held-out.}
+  \Description{Stacked bars. Seed 1 generation 10: real gain 10, task luck 4.1, run luck 7.8. Seed 2 generation 7: real gain 7, task luck 5.5, run luck 6.2.}
+  \label{fig:luck}
+\end{figure*}
+\begin{table}[t]
+  \caption{Every accepted change. Selection shows incumbent and winner counts out of 32. Rerun is the mean change in issues solved out of 32 over two passes. Test is the change out of 100 held-out issues. Bold rerun entries are nonpositive.}
+  \label{tab:changes}
+  \small
+  \begin{tabular}{clcrr}
+    \toprule
+    Gen. & Main change & Selection & Rerun & Test \\
+    \midrule
+    \multicolumn{5}{l}{\emph{Seed 1}} \\
+    1 & Viewer and edit guidance & $2\to8$ & $+6$ & $+9$ \\
+    5 & Reproduction check & $8\to10$ & \textbf{\textminus 1} & $+4$ \\
+    6 & Exact replacement tool & $7\to8$ & \textbf{\textminus 0.5} & $-3$ \\
+    7 & Submission checks & $4\to7$ & \textbf{\textminus 1} & $+4$ \\
+    8 & Budget warning & $6\to8$ & $+1$ & $-2$ \\
+    10 & Test locator & $7\to9$ & \textbf{0} & $-2$ \\
+    \midrule
+    \multicolumn{5}{l}{\emph{Seed 2}} \\
+    1 & Structured editing & $3\to5$ & $+3$ & $+5$ \\
+    2 & Edit checks and hints & $3\to8$ & $+3.5$ & $+6$ \\
+    3 & Block repeated actions & $5\to8$ & \textbf{\textminus 2} & $-4$ \\
+    6 & Failed-edit diagnostics & $5\to7$ & \textbf{\textminus 0.5} & $-1$ \\
+    7 & Edit restrictions & $8\to9$ & \textbf{0} & $+1$ \\
+    9 & Revert syntax errors & $8\to9$ & $+0.5$ & $+7$ \\
+    10 & Inspect before editing & $7\to8$ & $+0.5$ & $-1$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+Both kinds of luck inflate the believed gain. For the version with the largest ratio in each seed, run luck accounts for 7.8 of 11.9~pp of excess in seed 1 and 6.2 of 11.8~pp in seed 2 (Figure~\ref{fig:luck}). These two versions were chosen because their ratio is extreme, so we also average over all accepted versions (Table~\ref{tab:gains}). Run luck is then about 60\% of the excess in seed 1 and 12\% in seed 2. The mix varies between searches, and two searches cannot establish a typical share. Re-running the same tasks removes only the run-luck part.
+
+Table~\ref{tab:changes} rechecks each decision by comparing the winner with the version it replaced.
+
+Seven of the 13 recorded wins disappear on rerun: five reverse and two tie. This can happen even with an apparently comfortable original margin. In generation seven of seed 1, the incumbent falls from eight when accepted to four when rescored. The candidate wins with seven. Across two fresh passes, the incumbent solves six and five issues while its replacement solves five and four. Yet that same replacement solves four additional held-out issues. Requiring a positive rerun margin would have rejected it. Across both searches, three of the seven changes that fail this check have positive held-out differences. Conversely, two of the six changes that pass it have negative held-out differences. A rerun reveals instability, but it cannot determine by itself whether an edit helps on new issues.
+
+\subsection{What an evaluation budget can buy (Q3)}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figs/poster_h3.pdf}
+  \caption{Evaluation budget, averaged over the two seeds. Left: at the same number of rollouts, how often an evolved version beats $H_0$ when $n$ selection issues are attempted once or $n/2$ issues twice. Right: mean margin of the winner, ties excluded, when one version is compared with itself. The band marks the margins of the accepted changes after the first in seed 1 and after the second in seed 2.}
+  \Description{Two line charts against rollouts per version.}
+  \label{fig:budget}
+\end{figure*}
+More tasks beat repeats within the range we can test. At every budget and in both seeds, attempting $n$ issues once identifies the evolved version more often than attempting $n/2$ issues twice (Figure~\ref{fig:budget}, left). With 10 rollouts per version the shares are 81.2\% against 73.1\% in seed 1 and 81.8\% against 75.2\% in seed 2. With 16 they are 92.9\% against 86.8\% and 93.3\% against 87.9\%. The gap closes to about one point at 32, where both allocations approach 100\%. Spreading the budget also gives fewer ties and fewer wins by the baseline.
+
+The likely reason is that many issues carry no information about the difference. In the retained attempts, 16 and 15 of the 32 selection issues were never solved by any version of the respective search. Repeating such an issue adds a zero to both scores, while a new issue may separate them.
+
+The total budget determines whether a real gain is found. An evolved version beats $H_0$ in 63.4\% and 58.1\% of draws with eight held-out issues, and in 95.3\% and 90.2\% with 32.
+
+A budget of 32 is still too small for the decisions made late in the search. When a version is compared with itself on 32 issues, the attempts differ in score in 87.7\% and 79.4\% of draws, and the apparent winner leads by 5.9 and 6.8~pp on average, or about two issues (Figure~\ref{fig:budget}, right). After the first acceptance in seed 1 and the second in seed 2, every accepted change won by one to three issues. These margins are comparable to what chance alone produces.
+
+\subsection{What the agent evolved}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.94\textwidth]{figs/poster_evolved.pdf}
+  \caption{What both searches added to $H_0$ by generation ten, with held-out behavior before and after. The limit row counts every attempt that ends without an explicit submission.}
+  \Description{Three rows: a safe edit tool, tools to look before editing, and a submission gate, each with the related change in held-out behavior.}
+  \label{fig:evolved}
+\end{figure*}
+\begin{table}[t]
+  \caption{Execution on 100 held-out issues per version. Tokens include prompts and completions across executor calls. Non-submission counts every exit without explicit submission, including limits and errors.}
+  \label{tab:exec}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    & \multicolumn{2}{c}{Seed 1} & \multicolumn{2}{c}{Seed 2} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+    Metric & $H_0$ & Final & $H_0$ & Final \\
+    \midrule
+    Resolved (\%) & 8 & 18 & 7 & 20 \\
+    Empty patch (\%) & 32 & 19 & 47 & 37 \\
+    Patch failed to apply (\%) & 12 & 1 & 15 & 3 \\
+    Non-submission (\%) & 0 & 67 & 2 & 56 \\
+    Mean calls per issue & 8.5 & 25.6 & 9.0 & 24.0 \\
+    Mean tokens per issue (k) & 31 & 189 & 33 & 185 \\
+    Tokens per resolution (M) & 0.39 & 1.05 & 0.47 & 0.93 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+Both searches independently grew the same three things: a safe edit tool, tools to look before editing, and a submission gate (Figure~\ref{fig:evolved}). Both initially modified how the executor reads and edits files. The first seed introduced numbered file views, search and test shortcuts, guidance on Python-based edits, and checks before submission. The second introduced structured viewing and editing, then added post-edit syntax checks, a short diff, and hints after repeated actions. These three early updates are the only ones with rerun gains of at least three issues. Together they account for nine of the ten additional held-out resolutions in seed 1 and eleven of thirteen in seed 2, measured as net changes along each lineage.
+
+Table~\ref{tab:exec} shows a corresponding change in execution. The share of patches that failed to apply fell from 12--15\% to 1--3\%. Empty patches remained common, particularly in seed 2. Later proposals often tried to recover from failed edits or required additional verification. One change is visible in the code. $H_0$ accepts any submission, including an empty patch, whereas both final harnesses reject one. This likely explains why mean calls rise from about nine to 24--26 per issue and why most attempts now end without an explicit submission: the agent can no longer stop early with nothing. The extra calls do not always produce a useful patch. We observe the behavior of each bundle of edits and cannot assign its gain to a single tool.
+
+\para{Cost per resolution.} The evolved agents make about three times as many calls and consume 6.1 and 5.6 times as many tokens per issue. Dividing total executor tokens across all 100 attempts by the number resolved gives approximately 1.05 million and 0.93 million tokens per resolution, up from 0.39 million and 0.47 million. This ratio charges unsuccessful attempts to the same workload. It excludes proposal generation and grading. The increase in resolution rate thus comes with a decline in resolutions per token. It also explains why a fixed rollout budget need not imply a fixed inference cost.
+
+\para{Step-limit ablation.} A separate validation experiment varied the call limit for $H_0$ and three earlier five-generation harnesses. With 30 calls their held-out scores were 7\%, 21\%, 22\%, and 24\%. With 50 calls the scores were 5\%, 23\%, 27\%, and 22\%, respectively, at roughly 1.5$\times$ the time per rollout. Only two of four scores rose. The heterogeneous changes provide little support for raising every call limit. These earlier harnesses evolved under a different feedback protocol, so this comparison cannot establish how the two final agents would respond to extra calls.
+
+\section{Discussion}
+\subsection{Interpretation}
+Both searches address an early failure that is visible before the evaluator runs any tests. The agent often fails to produce an applicable patch. Once that failure becomes rare, a further improvement must often come from choosing the right location or implementing correct behavior. Additional editing checks can still change how long an agent works, with little consistent change in issues resolved.
+
+Selection also treats the incumbent asymmetrically over time. The score at which a version enters the lineage has beaten a competitor. The score at which it leaves has lost to one. In seed 2, for instance, the third accepted version scored eight, nine, seven, and five on successive passes over the same 32 issues. A score of seven displaced it on the last pass. Scoring the incumbent again each generation therefore lets a candidate win against an unlucky score. Reusing an unusually high winning score could instead make the incumbent difficult to replace.
+
+A practical response is to separate search decisions from progress reporting. A search can retain a permissive rule while reserving fresh measurements of $H_0$ and the final incumbent for reporting. Rerunning only the endpoints would use $2\times2\times32=128$ rollouts per search. By comparison, rescoring every accepted version and $H_0$ twice costs 448 and 512 rollouts. The extra runs let us identify which decisions changed on remeasurement. An endpoint comparison alone cannot locate those reversals.
+
+The results also suggest changes to the rule itself. Evaluation should favor distinct tasks over repeated attempts. A winner should be checked on new tasks before it is accepted, since fresh runs on the same tasks remove only run luck, or it should have to win by a margin larger than about two of 32 tasks. A same-task rerun is a cheaper partial check. In our searches it would have questioned seven of 13 acceptances, although three of those seven had positive held-out differences.
+
+\subsection{Comparison with Existing Work}
+The closest comparison to Hu and Tang \cite{hu2026winners} is the gap between the final accepted score and its held-out level. In our searches those gaps are $9/32-18/100=10.1$~pp and $8/32-20/100=5.0$~pp. They are smaller than the 13--20~pp reported with 16 selection items in their instruction experiments. The sample sizes, tasks, proposal mechanisms, and starting accuracies all differ. Our results do not isolate the effect of changing the benchmark.
+
+The rerun reversals extend the single-agent variability documented by Bjarnason et al. \cite{bjarnason2026randomness} to a setting where a noisy result changes which agent will be edited next. A held-out gate such as the one studied by Nguyen et al. \cite{nguyen2026rsea} could alter that trajectory. The retrospective rechecks tell us which decisions would face resistance under a stricter rule. They leave open whether that rule would ultimately find a better harness.
+
+\subsection{Limitations}
+\para{Uncertainty within and across searches.} Each version attempts each held-out issue once, so we compare the final harness with $H_0$ issue by issue. In seed 1 the final harness solves 14 issues that $H_0$ misses and misses four that $H_0$ solves, a gain of 10~pp (95\% CI 1.9 to 18.1, exact McNemar $p=0.031$). In seed 2 the counts are 15 and two, a gain of 13~pp (95\% CI 5.3 to 20.7, $p=0.002$). These normal-approximation intervals describe uncertainty across tasks for two fixed harnesses. They do not describe how the gain would vary if the search were repeated. Shared repositories may induce additional dependence.
+
+Only two adaptive searches were observed, with a common partition and different serving arrangements. We report them separately. Neither the 13 decisions nor the thousands of resampled draws constitute independent replications of evolution. The selection of shorter issues, one executor, and a weak starting harness further limits generalization. The held-out set was also used during preliminary system validation. Its measurements are isolated from the automated decision rule, although the overall study design benefited from earlier evaluations.
+
+\para{Retrospective comparisons.} We settled on the summary measures after examining the trajectories so they were not fixed in advance. The first score of $H_0$ enters every believed gain, so luck in that one score shifts all versions of a seed together. The allocation analysis excludes the attempts that decided each acceptance, but the choice of evolved versions still reflects observed performance. It compares only one and two attempts per issue, and draws close to 32 issues use almost the whole selection set, which understates variation between task samples. Subsampling held-out tasks uses a fixed set of outcomes, so it cannot explore new stochastic executions on those tasks. We do not know the held-out quality of rejected candidates. This prevents estimating missed improvements or reconstructing a full alternative search.
+
+\section{Conclusion and Future Work}
+Both searches produced agents that solved more held-out issues, and most of that improvement came from the first one or two accepted changes. Yet every accepted version looked better than it was, by a factor of up to 2.7. Both run luck and task luck inflate the believed gain, and seven of 13 wins did not survive a same-task recheck. At a fixed budget, more tasks identified the better version more reliably than repeated attempts, but 32 tasks could not separate a one- to three-issue win from noise. A self-improving agent should therefore check a winner on new tasks, or require a margin, before accepting it. Reporting tokens per resolution exposes the cost of the extra successes.
+
+A prospective experiment should randomize complete searches across strict acceptance, a minimum margin, and confirmation on fresh attempts. Each arm should receive the same total inference budget, including confirmation, and a separate final evaluation on new tasks. Repeating this design across task partitions would distinguish sensitivity to the sampled issues from variation in the proposals. A complementary ablation could disable editing tools and submission checks separately to measure which changes improve reliability at a fixed token budget.
+
+\section{Author Contributions}
+\begin{itemize}\sloppy
+  \item \textbf{Research idea} (Yilong Lin, Haixiao Luo, and Yixiang Huang): framing evaluation as the bottleneck of self-improving agents, and asking how much of their measured progress is luck.
+  \item \textbf{Literature review} (Yilong Lin, Haixiao Luo, and Yixiang Huang): surveying work on recursive self-improvement, what existing systems evolve, how far each line of work has come, and its limitations; reviewing work on evaluation noise and the winner's curse.
+  \item \textbf{Experimental design} (Yilong Lin and Haixiao Luo): choosing the benchmark, the models and what the agent may modify; splitting the tasks into feedback, selection and held-out pools; defining the believed, re-run and true gains.
+  \item \textbf{Implementation, experiments and data analysis} (Yilong Lin): building the initial harness, the evolution loop and the evaluation pipeline; running the pilot, validation and main experiments; decomposing the excess gain, resampling evaluation budgets, and comparing the evolved code with the initial harness.
+  \item \textbf{Interpretation of results} (Yilong Lin and Haixiao Luo): deciding how gains are measured and reported, and what the results do and do not support.
+  \item \textbf{Poster and presentation} (Yilong Lin, Haixiao Luo, and Yixiang Huang): designing the poster and presenting the project.
+  \item \textbf{Paper} (Yixiang Huang): organizing the project materials and writing the paper.
+\end{itemize}
+
+\section{AI Use Statement}
+The only AI tool we used was Claude Code (Anthropic). We used it to help write the experiment and analysis code, the project documentation, the poster and the figures. The authors wrote the first draft of this paper, following the structure of the poster. We then used Claude Code to revise the draft: it rebuilt the LaTeX source, rewrote parts of the text, including the abstract, the results and the conclusion, to match the final analysis and the poster, and checked reported numbers against the experiment logs. The authors chose the research question and the experimental design, reviewed the AI-assisted work, and take responsibility for the content. The language models studied in the experiments are described in Section~\ref{sec:models}.
+
+\section{Code and Reproducibility}
+Code and experiment summaries (commit \codecommit) are available at \url{\codeurl}.
+
+Install the packages in \texttt{requirements.txt}, NumPy and Matplotlib. Set the API keys and the endpoint URL (\texttt{CLASS\_API\_BASE}) in \texttt{.env}, and pre-pull the Docker images. Use the launcher's default paths or edit them to match the local environment.
+\par\medskip\noindent\begin{minipage}{\columnwidth}\small
+\begin{verbatim}
+cd ~/rsi
+source ~/swebench/venv/bin/activate
+mkdir -p logs
+python -m src.runtime.pools
+USE_OPENROUTER=1 bash scripts/run_seed.sh 1 10 loop14t
+USE_OPENROUTER=0 bash scripts/run_seed.sh 2 10 loop14t
+python -m src.analysis.q3_resample
+python docs/paper/make_figs.py
+\end{verbatim}
+\end{minipage}\par\medskip
+For the historical provider schedule, pause the second search before generation three's proposal step and resume the same command with \texttt{PROPOSER\_VIA\_OPENROUTER=1}. The launcher enables test feedback, evaluates accepted versions, then runs the two additional passes. Seeds 1 and 2 control feedback order, while the partition and NumPy resampling seeds are 35200 and 0. Hosted generation remains stochastic.
+
+The runner uses the split in \texttt{data/pools.json}, adding the last 60 spare issues to the 100 feedback issues. The \texttt{loop14t} journals in \texttt{docs/journal} and \texttt{q3\_resample.json} under \texttt{docs/results} supply the scores, rechecks and resampling results. The rollout outcomes and search histories of the main experiment are included under \texttt{logs} and \texttt{runs}, so the last two commands reproduce the resampling and the figures without new model calls.
+
+\begin{acks}
+We thank the CMSC 35200 course staff for providing the model endpoint and feedback on the experimental design.
+\end{acks}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+\end{document}

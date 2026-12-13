@@ -53,8 +53,9 @@ sudo usermod -aG docker $USER   # log out and back in once so docker works witho
 The endpoint may only accept connections from the campus network, so test this before anything else:
 
 ```bash
-export CLASS_API_KEY=...   # ask the team for the key; do not commit it
-curl -s http://209.182.219.81:4010/v1/models -H "Authorization: Bearer $CLASS_API_KEY" | head -c 200
+export CLASS_API_BASE=...  # ask the team for the URL and key; do not commit them
+export CLASS_API_KEY=...
+curl -s $CLASS_API_BASE/models -H "Authorization: Bearer $CLASS_API_KEY" | head -c 200
 ```
 
 If it prints a list of models, you are good.
